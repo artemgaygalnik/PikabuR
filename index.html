@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Пикабу-Радио</title>
+<style>
+  :root{--bg:#111;--fg:#eee;--mut:#888;--acc:#4ade80;--card:#1c1c1c;--br:#333;--err:#f87171}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg);padding:16px;max-width:760px;margin:0 auto}
+  h1{font-size:18px;margin:0 0 12px}
+  .card{background:var(--card);border:1px solid var(--br);border-radius:10px;padding:12px;margin-bottom:12px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  button{background:#222;color:var(--fg);border:1px solid var(--br);border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit}
+  button:hover{border-color:var(--acc)}
+  button.active{border-color:var(--acc);color:var(--acc)}
+  input,textarea,select{background:#0c0c0c;color:var(--fg);border:1px solid var(--br);border-radius:8px;padding:8px;font:inherit;width:100%}
+  textarea{min-height:60px;resize:vertical}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;background:#222;border:1px solid var(--br);font-size:12px;color:var(--mut)}
+  .mut{color:var(--mut);font-size:12px}
+  label{display:block;font-size:12px;color:var(--mut);margin:6px 0 4px}
+  .hidden{display:none}
+  #log{font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap;max-height:200px;overflow:auto;color:#bbb}
+  #log .err{color:var(--err)}
+  #log .ok{color:var(--acc)}
+</style>
+</head>
+<body>
+<h1>📻 Пикабу-Радио</h1>
+
+<div class="card">
+  <div class="row" style="justify-content:space-between">
+    <div class="row">
+      <button id="powerBtn">▶ Включить</button>
+      <button id="skipBtn">⏭ Пропустить</button>
+    </div>
+    <span class="badge" id="statusBadge">ВЫКЛ</span>
+  </div>
+</div>
+
+<div class="card">
+  <div class="mut" id="npStatus">Сейчас в эфире</div>
+  <div id="npTitle" style="font-weight:600;margin:4px 0">—</div>
+  <a id="npLink" href="#" target="_blank" rel="noopener" class="mut">—</a>
+</div>
+
+<div class="card">
+  <label>Ссылка на m3u / поток</label>
+  <div class="row">
+    <input id="streamUrl" placeholder="https://example.com/radio.m3u" style="flex:1">
+    <button id="applyStreamBtn">Применить</button>
+  </div>
+  <div class="mut" id="trackName" style="margin-top:8px">Источник: не задан</div>
+
+  <label>Свои MP3 (можно несколько)</label>
+  <input id="musicInput" type="file" accept="audio/*" multiple>
+  <button id="nextTrackBtn" class="hidden" style="margin-top:8px">⏭ Следующий трек</button>
+
+  <label>Громкость: <span id="musicVolLabel">50%</span></label>
+  <input id="musicVol" type="range" min="0" max="1" step="0.01" value="0.5">
+  <audio id="bgAudio"></audio>
+</div>
+
+<div class="card">
+  <div class="mut">Pikabu: доступ к постам</div>
+  <label>URL прокси / воркера (необязательно)</label>
+  <input id="proxyUrl" placeholder="https://твой-воркер.workers.dev/?url=">
+  <label>Cookies с pikabu.ru (необязательно)</label>
+  <textarea id="cookiesInput" placeholder="PHPSESSID=...; session=..."></textarea>
+  <div class="row" style="margin-top:8px">
+    <button id="applyProxyBtn">Применить</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="mut">Теги для новостей</div>
+  <div class="row" id="presetTags" style="margin-top:8px">
+    <button class="tag-btn active" data-tag="Авто">Авто</button>
+    <button class="tag-btn" data-tag="Интересное">Интересное</button>
+    <button class="tag-btn" data-tag="Мемы">Мемы</button>
+    <button class="tag-btn" data-tag="Технологии">Технологии</button>
+    <button class="tag-btn" data-tag="Наука">Наука</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <input id="customTagInput" placeholder="свой тег" style="flex:1">
+    <button id="applyTagBtn">Применить</button>
+  </div>
+</div>
+
+<div class="card">
+  <label>Периодичность</label>
+  <select id="scheduleMode">
+    <option value="auto">Авто (60–120 сек)</option>
+    <option value="fast">Часто (30–60 сек)</option>
+    <option value="slow">Редко (3–5 мин)</option>
+    <option value="manual">По кнопке</option>
+  </select>
+  <label>Скорость речи: <span id="rateVal">1x</span></label>
+  <input id="voiceRate" type="range" min="0.5" max="2" step="0.1" value="1">
+</div>
+
+<div class="card">
+  <label>Своя фраза для озвучки</label>
+  <textarea id="customText" placeholder="Что сказать?"></textarea>
+  <div class="row" style="margin-top:8px">
+    <button id="speakCustomBtn">🔊 Озвучить</button>
+  </div>
+  <label>Вступления (по одному на строку)</label>
+  <textarea id="introsInput" placeholder="С вами Пикабу-радио.&#10;В эфире — самое интересное."></textarea>
+</div>
+
+<div class="card">
+  <div class="mut" style="margin-bottom:6px">Журнал (ошибки и события)</div>
+  <div id="log"></div>
+</div>
+
+<script>
+// Глобальный лог — до всего остального
+window.__logEl = document.getElementById('log');
+window.__log = function(msg, cls){
+  const el = window.__logEl; if(!el) return;
+  const line = document.createElement('div');
+  if(cls) line.className = cls;
+  line.textContent = '[' + new Date().toLocaleTimeString() + '] ' + msg;
+  el.appendChild(line);
+  el.scrollTop = el.scrollHeight;
+};
+window.addEventListener('error', e => window.__log('ОШИБКА: ' + e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||''), 'err'));
+window.addEventListener('unhandledrejection', e => window.__log('PROMISE: ' + (e.reason?.message || e.reason), 'err'));
+window.__log('Скрипт загружен', 'ok');
+
+(() => {
+  const $ = id => document.getElementById(id);
+  const on = (el, ev, fn) => { if (el) el.addEventListener(ev, fn); else window.__log('Нет элемента: '+ev, 'err'); };
+
+  const powerBtn=$('powerBtn'), skipBtn=$('skipBtn'), statusBadge=$('statusBadge');
+  const npStatus=$('npStatus'), npTitle=$('npTitle'), npLink=$('npLink');
+  const musicInput=$('musicInput'), trackName=$('trackName');
+  const nextTrackBtn=$('nextTrackBtn'), musicVol=$('musicVol'), musicVolLabel=$('musicVolLabel');
+  const bgAudio=$('bgAudio');
+  const streamUrlInput=$('streamUrl'), applyStreamBtn=$('applyStreamBtn');
+  const proxyUrlInput=$('proxyUrl'), cookiesInput=$('cookiesInput'), applyProxyBtn=$('applyProxyBtn');
+  const presetTags=$('presetTags'), customTagInput=$('customTagInput'), applyTagBtn=$('applyTagBtn');
+  const scheduleMode=$('scheduleMode'), voiceRate=$('voiceRate'), rateVal=$('rateVal');
+  const customText=$('customText'), speakCustomBtn=$('speakCustomBtn'), introsInput=$('introsInput');
+
+  let isLive=false, isSpeaking=false, currentTag='Авто',
+      bgMode='none', streamUrl='', playlist=[], currentTrackIdx=0, postsQueue=[],
+      timerId=null, hourlyCheckId=null, lastHourlyTriggered=-1, audioCtx=null, currentPost=null;
+
+  let customProxy = '';
+  let customCookies = '';
+
+  const SEEN_KEY='pikabu_radio_seen_v8';
+  const SETTINGS_KEY='pikabu_radio_settings_v8';
+  const getSeen=()=>{try{return new Set(JSON.parse(localStorage.getItem(SEEN_KEY)||'[]'))}catch{return new Set()}};
+  const markSeen=id=>{const s=getSeen();s.add(id);try{localStorage.setItem(SEEN_KEY,JSON.stringify([...s].slice(-300)))}catch{}};
+
+  function saveSettings(){
+    try{ localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      proxy: customProxy, cookies: customCookies,
+      stream: streamUrl, tag: currentTag,
+      rate: voiceRate.value, vol: musicVol.value,
+      schedule: scheduleMode.value
+    })) }catch{}
+  }
+  function loadSettings(){
+    try{
+      const s=JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}');
+      if(s.proxy){ customProxy=s.proxy; proxyUrlInput.value=s.proxy; }
+      if(s.cookies){ customCookies=s.cookies; cookiesInput.value=s.cookies; }
+      if(s.stream){ streamUrl=s.stream; streamUrlInput.value=s.stream; }
+      if(s.tag){ currentTag=s.tag; }
+      if(s.rate){ voiceRate.value=s.rate; }
+      if(s.vol){ musicVol.value=s.vol; }
+      if(s.schedule){ scheduleMode.value=s.schedule; }
+    }catch{}
+  }
+  loadSettings();
+
+  on(musicVol,'input',()=>{musicVolLabel.textContent=Math.round(musicVol.value*100)+'%';if(!isSpeaking)bgAudio.volume=+musicVol.value;saveSettings()});
+  on(voiceRate,'input',()=>{rateVal.textContent=voiceRate.value+'x';saveSettings()});
+  on(scheduleMode,'change',saveSettings);
+
+  on(applyStreamBtn,'click',()=>{
+    const url=streamUrlInput.value.trim();
+    streamUrl=url;
+    if(!url){ bgMode='none'; trackName.textContent='Источник: не задан'; saveSettings(); window.__log('Поток не задан'); return; }
+    bgMode='stream'; playlist=[]; nextTrackBtn.classList.add('hidden');
+    trackName.textContent='Источник: '+url;
+    saveSettings();
+    window.__log('Поток задан: '+url, 'ok');
+    if(isLive) startBackgroundAudio();
+  });
+
+  on(musicInput,'change',e=>{
+    const files=[...e.target.files||[]]; if(!files.length) return;
+    bgMode='files'; playlist=files.map(f=>({name:f.name.replace(/\.[^/.]+$/,''),url:URL.createObjectURL(f)}));
+    currentTrackIdx=0; nextTrackBtn.classList.toggle('hidden',playlist.length<2);
+    window.__log('Загружено файлов: '+playlist.length, 'ok');
+    loadFileTrack(0,isLive);
+  });
+
+  function loadFileTrack(i,autoplay=true){
+    if(!playlist.length) return;
+    currentTrackIdx=(i+playlist.length)%playlist.length;
+    bgAudio.src=playlist[currentTrackIdx].url;
+    bgAudio.volume=isSpeaking?Math.min(.12,+musicVol.value):+musicVol.value;
+    trackName.textContent=`Файл ${currentTrackIdx+1}/${playlist.length}: ${playlist[currentTrackIdx].name}`;
+    if(autoplay) bgAudio.play().catch(err=>window.__log('play error: '+err.message,'err'));
+  }
+  on(bgAudio,'ended',()=>{if(bgMode==='files')loadFileTrack(currentTrackIdx+1,true)});
+  on(nextTrackBtn,'click',()=>{if(bgMode==='files')loadFileTrack(currentTrackIdx+1,true)});
+
+  async function startBackgroundAudio(){
+    bgAudio.volume=isSpeaking?Math.min(.12,+musicVol.value):+musicVol.value;
+    if(bgMode==='files'){
+      if(!bgAudio.src&&playlist.length) loadFileTrack(currentTrackIdx,true);
+      else bgAudio.play().catch(err=>window.__log('play error: '+err.message,'err'));
+      return;
+    }
+    if(bgMode==='stream'&&streamUrl){
+      trackName.textContent='📡 Подключаем поток...';
+      try{ bgAudio.src=streamUrl; await bgAudio.play(); trackName.textContent='📻 В эфире: '+streamUrl; window.__log('Поток играет', 'ok'); }
+      catch(e){ trackName.textContent='⚠️ Поток не ответил: '+streamUrl; window.__log('Поток не играет: '+e.message,'err'); }
+      return;
+    }
+    trackName.textContent='Источник: не задан';
+    window.__log('Фон не задан — включи m3u или MP3', 'err');
+  }
+
+  function fadeMusic(target,dur=450){
+    if(bgAudio.paused) return Promise.resolve();
+    return new Promise(res=>{
+      const start=bgAudio.volume, steps=12, dt=dur/steps; let n=0;
+      const iv=setInterval(()=>{ n++; bgAudio.volume=Math.max(0,Math.min(1,start+(target-start)*(n/steps)));
+        if(n>=steps){clearInterval(iv);res()} },dt);
+    });
+  }
+
+  function playRadioJingle(){
+    return new Promise(res=>{
+      try{
+        if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+        if(audioCtx.state==='suspended') audioCtx.resume();
+        const now=audioCtx.currentTime;
+        [{t:0,d:.08,f:880},{t:.16,d:.08,f:880},{t:.32,d:.25,f:1174.66}].forEach(n=>{
+          const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+          o.type='sine';o.frequency.setValueAtTime(n.f,now+n.t);
+          g.gain.setValueAtTime(.12,now+n.t);g.gain.exponentialRampToValueAtTime(.001,now+n.t+n.d);
+          o.connect(g);g.connect(audioCtx.destination);o.start(now+n.t);o.stop(now+n.t+n.d);
+        });
+        setTimeout(res,650);
+      }catch(e){window.__log('jingle error: '+e.message,'err');res()}
+    });
+  }
+
+  on(applyProxyBtn,'click',()=>{
+    customProxy = proxyUrlInput.value.trim();
+    customCookies = cookiesInput.value.trim();
+    saveSettings();
+    postsQueue = [];
+    window.__log('Прокси: '+(customProxy||'нет')+', cookies: '+(customCookies?'да':'нет'), 'ok');
+    if(isLive) triggerNewsCycle();
+  });
+
+  const PUBLIC_PROXIES=[
+    u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u),
+    u=>'https://corsproxy.io/?'+encodeURIComponent(u),
+    u=>'https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(u)
+  ];
+
+  async function fetchPikabu(url){
+    if(customProxy){
+      try{
+        window.__log('→ свой прокси: '+url);
+        const r=await fetch(customProxy + encodeURIComponent(url), {
+          headers: customCookies ? {'X-Pikabu-Cookies': customCookies} : {}
+        });
+        if(r.ok){ const t=await r.text(); if(t && t.length>50){ window.__log('✓ свой прокси ок ('+t.length+' байт)','ok'); return t; } }
+        else window.__log('свой прокси HTTP '+r.status,'err');
+      }catch(e){ window.__log('свой прокси error: '+e.message,'err'); }
+    }
+    for(const w of PUBLIC_PROXIES){
+      try{
+        const r=await fetch(w(url));
+        if(!r.ok) continue;
+        const t=await r.text();
+        if(t && t.length>50){ window.__log('✓ публичный прокси ок ('+t.length+' байт)','ok'); return t; }
+      }catch{}
+    }
+    window.__log('✗ все прокси не ответили','err');
+    return null;
+  }
+
+  async function fetchPikabuPosts(tag){
+    const base='https://pikabu.ru';
+    if(tag){
+      const html=await fetchPikabu(base+'/tag/'+encodeURIComponent(tag));
+      if(html){ try{
+        const doc=new DOMParser().parseFromString(html,'text/html');
+        const links=[...doc.querySelectorAll('h2.story__title a, .story__title-link')];
+        window.__log('по тегу '+tag+': ссылок '+links.length);
+        if(links.length) return links.map(a=>{let h=a.getAttribute('href')||'';if(h&&!h.startsWith('http'))h=base+h;
+          return {id:h||a.textContent.trim(),title:a.textContent.trim(),link:h}}).filter(p=>p.title);
+      }catch(e){window.__log('парсинг тега: '+e.message,'err')} }
+    }
+    const xml=await fetchPikabu(base+'/xmlfeeds.php?cmd=popular');
+    if(xml){ try{
+      const doc=new DOMParser().parseFromString(xml,'application/xml');
+      const items=[...doc.querySelectorAll('item')];
+      window.__log('RSS popular: items '+items.length);
+      if(items.length) return items.map(it=>({id:(it.querySelector('link')?.textContent||it.querySelector('title')?.textContent||'').trim(),
+        title:(it.querySelector('title')?.textContent||'').trim(),link:(it.querySelector('link')?.textContent||'').trim()})).filter(p=>p.title);
+    }catch(e){window.__log('парсинг RSS: '+e.message,'err')} }
+    return [];
+  }
+
+  async function refillQueue(){
+    npStatus.textContent='Ищу посты…';
+    const posts=await fetchPikabuPosts(currentTag==='Авто'?'':currentTag);
+    const seen=getSeen(), fresh=posts.filter(p=>!seen.has(p.id));
+    postsQueue=(fresh.length?fresh:posts).slice(0,30);
+    npStatus.textContent = postsQueue.length ? 'Сейчас в эфире' : 'Посты не найдены';
+    window.__log('Очередь: '+postsQueue.length+' постов', postsQueue.length?'ok':'err');
+  }
+  async function nextPost(){
+    if(!postsQueue.length) await refillQueue();
+    const p=postsQueue.shift(); if(!p) return null; markSeen(p.id); return p;
+  }
+
+  on(presetTags,'click',e=>{
+    const b=e.target.closest('.tag-btn'); if(!b) return;
+    document.querySelectorAll('#presetTags .tag-btn').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active'); currentTag=b.dataset.tag; customTagInput.value=''; postsQueue=[];
+    saveSettings(); window.__log('Тег: '+currentTag);
+    if(isLive) triggerNewsCycle();
+  });
+  on(applyTagBtn,'click',()=>{
+    const v=customTagInput.value.trim(); if(!v) return;
+    document.querySelectorAll('#presetTags .tag-btn').forEach(x=>x.classList.remove('active'));
+    currentTag=v; postsQueue=[]; saveSettings(); window.__log('Свой тег: '+v);
+    if(isLive) triggerNewsCycle();
+  });
+
+  function speak(text){
+    return new Promise(res=>{
+      if(!('speechSynthesis' in window)){ window.__log('speechSynthesis недоступен','err'); return res(); }
+      try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(text);
+        u.lang='ru-RU'; u.rate=+voiceRate.value||1;
+        u.onend=()=>res(); u.onerror=e=>{window.__log('speech error: '+e.error,'err');res()};
+        speechSynthesis.speak(u);
+        window.__log('🔊 Озвучка: '+text.slice(0,60)+'...','ok');
+      }catch(e){window.__log('speak error: '+e.message,'err');res()}
+    });
+  }
+  function pickIntro(){
+    const raw=(introsInput.value||'').split('\n').map(s=>s.trim()).filter(Boolean);
+    return raw.length?raw[Math.floor(Math.random()*raw.length)]:'С вами Пикабу-радио.';
+  }
+
+  async function triggerNewsCycle(){
+    if(!isLive){ window.__log('Эфир выключен'); return; }
+    if(isSpeaking){ window.__log('Уже озвучиваю — пропуск'); return; }
+    isSpeaking=true; statusBadge.textContent='ЭФИР: ОЗВУЧКА';
+    try{
+      await fadeMusic(Math.min(.12,+musicVol.value));
+      const post=await nextPost();
+      if(!post){ await speak(pickIntro()+' Свежих постов пока нет.'); return }
+      currentPost=post;
+      npStatus.textContent='Сейчас в эфире'; npTitle.textContent=post.title;
+      npLink.textContent=post.link; npLink.href=post.link;
+      window.__log('Пост: '+post.title.slice(0,60),'ok');
+      await playRadioJingle();
+      await speak(pickIntro()+' '+post.title);
+    } finally {
+      isSpeaking=false;
+      statusBadge.textContent='ЭФИР: включён';
+      await fadeMusic(+musicVol.value);
+      scheduleNext();
+    }
+  }
+  function scheduleNext(){
+    if(timerId) clearTimeout(timerId);
+    if(!isLive) return;
+    const mode=scheduleMode.value;
+    const delay = mode==='fast'?30000+Math.random()*30000
+                : mode==='slow'?180000+Math.random()*120000
+                : mode==='manual'?null
+                : 60000+Math.random()*60000;
+    if(delay===null){ window.__log('Режим "по кнопке" — следующий пост только вручную'); return; }
+    timerId=setTimeout(triggerNewsCycle,delay);
+    window.__log('Следующий пост через '+Math.round(delay/1000)+'с');
+  }
+
+  on(powerBtn,'click',async()=>{
+    isLive=!isLive;
+    window.__log('Кнопка Включить → isLive='+isLive);
+    if(isLive){
+      powerBtn.textContent='⏹ Стоп';
+      statusBadge.textContent='ЭФИР: включён';
+      await startBackgroundAudio();
+      triggerNewsCycle();
+      hourlyCheckId=setInterval(()=>{
+        const d=new Date();
+        if(d.getMinutes()===0&&lastHourlyTriggered!==d.getHours()){lastHourlyTriggered=d.getHours();playRadioJingle()}
+      },30000);
+    } else {
+      powerBtn.textContent='▶ Включить'; statusBadge.textContent='ВЫКЛ';
+      clearTimeout(timerId); timerId=null; clearInterval(hourlyCheckId); hourlyCheckId=null;
+      try{speechSynthesis.cancel()}catch{} isSpeaking=false;
+      await fadeMusic(+musicVol.value);
+    }
+  });
+
+  on(skipBtn,'click',()=>{
+    window.__log('Кнопка Пропустить');
+    if(isSpeaking){ try{speechSynthesis.cancel()}catch{}; isSpeaking=false;
+      statusBadge.textContent='ЭФИР: включён';
+      fadeMusic(+musicVol.value); scheduleNext();
+    } else if(isLive) triggerNewsCycle();
+    else window.__log('Эфир не включён');
+  });
+
+  on(speakCustomBtn,'click',async()=>{
+    const t=customText.value.trim(); if(!t){ window.__log('Пустой текст','err'); return; }
+    const wasLive=isLive; if(isSpeaking){try{speechSynthesis.cancel()}catch{}}
+    isSpeaking=true; await fadeMusic(Math.min(.12,+musicVol.value));
+    await speak(t); isSpeaking=false; await fadeMusic(+musicVol.value);
+    if(wasLive) scheduleNext();
+  });
+
+  musicVolLabel.textContent=Math.round(musicVol.value*100)+'%';
+  rateVal.textContent=voiceRate.value+'x';
+  statusBadge.textContent='ВЫКЛ';
+  trackName.textContent = streamUrl ? 'Источник: '+streamUrl : 'Источник: не задан';
+  window.__log('Инициализация завершена', 'ok');
+})();
+</script>
+</body>
+</html>
